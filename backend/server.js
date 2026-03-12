@@ -14,6 +14,8 @@ app.use(express.json());
 
 // Routes
 app.use('/api/seats', seatRoutes);
+app.use('/api/rooms', require('./routes/roomRoutes'));
+app.use('/api/history', require('./routes/historyRoutes'));
 
 app.get('/', (req, res) => {
     res.send('SmartOffice Backend API is running...');

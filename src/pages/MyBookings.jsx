@@ -1,12 +1,96 @@
+import { useState, useEffect } from 'react';
+import toast from 'react-hot-toast';
 import StatusBadge from '../components/StatusBadge';
 
+const CURRENT_USER_ID = 'user-1';
+
 const MyBookings = () => {
-    const bookings = [
-        { id: '1', type: 'Seat', resource: 'A12', date: 'Today', time: '09:00 AM - 05:00 PM', status: 'Confirmed' },
-        { id: '2', type: 'Seat', resource: 'B04', date: 'Tomorrow', time: '09:00 AM - 05:00 PM', status: 'Confirmed' },
-        { id: '3', type: 'Room', resource: 'Alpha Room', date: 'Oct 25, 2023', time: '02:00 PM - 03:00 PM', status: 'Waiting' },
-        { id: '4', type: 'Seat', resource: 'C01', date: 'Oct 20, 2023', time: '09:00 AM - 05:00 PM', status: 'Cancelled' },
-    ];
+    const [bookings, setBookings] = useState([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        fetchBookings();
+    }, []);
+
+    const fetchBookings = async () => {
+        try {
+            setLoading(true);
+            const res = await fetch(`http://localhost:5000/api/history/${CURRENT_USER_ID}`);
+            
+            if (res.ok) {
+                const history = await res.json();
+                
+                const formattedHistory = history.map(item => {
+                    let timeOutput = item.time;
+                    
+                    // Add end time for rooms
+                    if (item.type === 'Room' && item.time !== 'Scheduled') {
+                        const timeMatch = item.time.match(/(\d+):(\d+)\s*(AM|PM)/i);
+                        if (timeMatch) {
+                            let [, hourStr, minStr, period] = timeMatch;
+                            let hour = parseInt(hourStr, 10);
+                            let endHour = hour + 1;
+                            let endPeriod = period.toUpperCase();
+                            
+                            if (endHour === 12) {
+                                endPeriod = endPeriod === 'AM' ? 'PM' : 'AM';
+                            } else if (endHour > 12) {
+                                endHour -= 12;
+                            }
+                            
+                            const endTimeStr = `${endHour}:${minStr} ${endPeriod}`;
+                            timeOutput = `${item.time} - ${endTimeStr}`;
+                        }
+                    }
+
+                    return {
+                        id: item._id, // MongoDB object ID
+                        type: item.type,
+                        resource: item.resourceName || `${item.type} ${item.resourceId}`,
+                        date: item.date,
+                        time: timeOutput,
+                        status: item.status,
+                        isCancelable: item.status === 'Confirmed',
+                        cancelType: item.type.toLowerCase()
+                    };
+                });
+                
+                setBookings(formattedHistory);
+            }
+        } catch (error) {
+            console.error('Failed to fetch bookings', error);
+            toast.error('Failed to load your active bookings.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleCancel = async (cancelType) => {
+        try {
+            const endpoint = cancelType === 'seat' 
+                ? 'http://localhost:5000/api/seats/release' 
+                : 'http://localhost:5000/api/rooms/release';
+
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId: CURRENT_USER_ID })
+            });
+
+            if (response.ok) {
+                toast.success(`${cancelType === 'seat' ? 'Seat' : 'Room'} booking cancelled successfully.`);
+                fetchBookings();
+                window.dispatchEvent(new CustomEvent('new-notification', {
+                    detail: { message: `You cancelled your ${cancelType} booking.` }
+                }));
+            } else {
+                const data = await response.json();
+                toast.error(data.error || 'Failed to cancel booking');
+            }
+        } catch (error) {
+            toast.error('Network error while cancelling booking.');
+        }
+    };
 
     return (
         <div className="space-y-6">
@@ -38,31 +122,47 @@ const MyBookings = () => {
                             </tr>
                         </thead>
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                            {bookings.map((booking) => (
-                                <tr key={booking.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
-                                    <td className="px-6 py-4 whitespace-nowrap">
-                                        <div className="text-sm font-medium text-gray-900 dark:text-white">{booking.resource}</div>
-                                    </td>
-                                    <td className="px-6 py-4 whitespace-nowrap">
-                                        <div className="text-sm text-gray-500 dark:text-gray-400">{booking.type}</div>
-                                    </td>
-                                    <td className="px-6 py-4 whitespace-nowrap">
-                                        <div className="text-sm text-gray-900 dark:text-white">{booking.date}</div>
-                                        <div className="text-sm text-gray-500 dark:text-gray-400">{booking.time}</div>
-                                    </td>
-                                    <td className="px-6 py-4 whitespace-nowrap">
-                                        <StatusBadge status={booking.status} />
-                                    </td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                        {booking.status === 'Waiting' && (
-                                            <button className="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300 transition-colors">Cancel</button>
-                                        )}
-                                        {booking.status === 'Confirmed' && (
-                                            <button className="text-primary-600 dark:text-primary-400 hover:text-primary-900 dark:hover:text-primary-300 transition-colors">Details</button>
-                                        )}
+                            {loading ? (
+                                <tr>
+                                    <td colSpan="5" className="px-6 py-4 whitespace-nowrap text-center text-sm text-gray-500">
+                                        Loading your active bookings...
                                     </td>
                                 </tr>
-                            ))}
+                            ) : bookings.length === 0 ? (
+                                <tr>
+                                    <td colSpan="5" className="px-6 py-4 whitespace-nowrap text-center text-sm text-gray-500">
+                                        You don't have any active bookings right now.
+                                    </td>
+                                </tr>
+                            ) : (
+                                bookings.map((booking) => (
+                                    <tr key={booking.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+                                        <td className="px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm font-medium text-gray-900 dark:text-white">{booking.resource}</div>
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm text-gray-500 dark:text-gray-400">{booking.type}</div>
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm text-gray-900 dark:text-white">{booking.date}</div>
+                                            <div className="text-sm text-gray-500 dark:text-gray-400">{booking.time}</div>
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap">
+                                            <StatusBadge status={booking.status} />
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                            {booking.isCancelable && (
+                                                <button 
+                                                    onClick={() => handleCancel(booking.cancelType)}
+                                                    className="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300 transition-colors px-3 py-1 bg-red-50 dark:bg-red-900/20 rounded-md"
+                                                >
+                                                    Cancel
+                                                </button>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
                         </tbody>
                     </table>
                 </div>

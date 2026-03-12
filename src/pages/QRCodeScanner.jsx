@@ -5,7 +5,7 @@ import { Scanner } from '@yudiel/react-qr-scanner';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://common-pants-tie.loca.lt/api/seats';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/seats';
 const CURRENT_USER_ID = 'user-1';
 
 const QRCodeScanner = () => {
@@ -28,7 +28,7 @@ const QRCodeScanner = () => {
             await axios.post(`${API_URL}/confirm`, {
                 seatId,
                 userId: CURRENT_USER_ID
-            }, { headers: { 'Bypass-Tunnel-Reminder': 'true' } });
+            });
             setScanResult(`Seat ${seatId} Confirmed`);
             toast.success(`Seat ${seatId} Occupancy Confirmed!`);
         } catch (error) {

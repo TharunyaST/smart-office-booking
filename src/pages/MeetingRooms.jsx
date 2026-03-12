@@ -1,16 +1,31 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { Users, Clock } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
 import BookingModal from '../components/BookingModal';
 
+const CURRENT_USER_ID = 'user-1';
+
 const MeetingRooms = () => {
-    const [rooms, setRooms] = useState([
-        { id: '101', name: 'Alpha Room', capacity: 4, status: 'Available', nextBooking: '2:00 PM' },
-        { id: '102', name: 'Beta Brainstorm', capacity: 8, status: 'Occupied', nextBooking: '3:30 PM' },
-        { id: '103', name: 'Gamma Boardroom', capacity: 12, status: 'Available', nextBooking: 'Tomorrow, 9:00 AM' },
-        { id: '104', name: 'Delta Pod', capacity: 6, status: 'Booked', nextBooking: '11:00 AM' },
-    ]);
+    const [rooms, setRooms] = useState([]);
+
+    useEffect(() => {
+        fetchRooms();
+    }, []);
+
+    const fetchRooms = async () => {
+        try {
+            const res = await fetch('http://localhost:5000/api/rooms');
+            if (res.ok) {
+                const data = await res.json();
+                setRooms(data);
+            }
+        } catch (error) {
+            console.error('Error fetching rooms:', error);
+        }
+    };
+
+    const activeBooking = rooms.find(r => r.bookedBy === CURRENT_USER_ID);
 
     const [selectedRoom, setSelectedRoom] = useState(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -21,35 +36,79 @@ const MeetingRooms = () => {
     const [time, setTime] = useState('');
 
     const handleBook = (room) => {
+        if (activeBooking) {
+            toast.error('You already have an active meeting room booking. Please cancel it before booking another.');
+            return;
+        }
         setSelectedRoom(room);
         setIsModalOpen(true);
     };
 
-    const confirmBooking = () => {
+    const confirmBooking = async () => {
         if (!date || !time) {
             toast.error('Please select date and time.');
             return;
         }
 
         setIsConfirming(true);
-        // Simulate API call
-        setTimeout(() => {
-            setRooms(prev => prev.map(r =>
-                r.id === selectedRoom.id ? { ...r, status: 'Booked', nextBooking: `${date} ${time}` } : r
-            ));
-            toast.success(`Room ${selectedRoom.name} booked successfully!`);
+        try {
+            const response = await fetch('http://localhost:5000/api/rooms/book', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    roomId: selectedRoom.id,
+                    userId: CURRENT_USER_ID,
+                    date,
+                    time
+                })
+            });
 
-            // Dispatch notification event
-            window.dispatchEvent(new CustomEvent('new-notification', {
-                detail: { message: `You booked ${selectedRoom.name} for ${date} at ${time}.` }
-            }));
+            const data = await response.json();
 
+            if (response.ok) {
+                toast.success(`Room ${selectedRoom.name} booked successfully!`);
+                fetchRooms(); // refresh rooms data
+
+                // Dispatch notification event
+                window.dispatchEvent(new CustomEvent('new-notification', {
+                    detail: { message: `You booked ${selectedRoom.name} for ${date} at ${time}.` }
+                }));
+
+                setIsModalOpen(false);
+                setSelectedRoom(null);
+                setDate('');
+                setTime('');
+            } else {
+                toast.error(data.error || 'Failed to book room');
+            }
+        } catch (error) {
+            toast.error('Network error while booking room.');
+        } finally {
             setIsConfirming(false);
-            setIsModalOpen(false);
-            setSelectedRoom(null);
-            setDate('');
-            setTime('');
-        }, 1000);
+        }
+    };
+
+    const cancelBooking = async () => {
+        try {
+            const response = await fetch('http://localhost:5000/api/rooms/release', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId: CURRENT_USER_ID })
+            });
+
+            const data = await response.json();
+            if (response.ok) {
+                toast.success('Meeting room booking cancelled successfully.');
+                fetchRooms();
+                window.dispatchEvent(new CustomEvent('new-notification', {
+                    detail: { message: `You cancelled your meeting room booking.` }
+                }));
+            } else {
+                toast.error(data.error || 'Failed to cancel booking');
+            }
+        } catch (error) {
+            toast.error('Network error while cancelling booking.');
+        }
     };
 
     return (
@@ -60,6 +119,24 @@ const MeetingRooms = () => {
                     <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">Browse and book available meeting spaces.</p>
                 </div>
             </div>
+
+            {activeBooking && (
+                <div className="bg-primary-50 dark:bg-primary-900/40 border border-primary-200 dark:border-primary-800 rounded-xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm transition-all hover:shadow-md">
+                    <div>
+                        <h3 className="text-primary-800 dark:text-primary-300 font-bold text-lg">Your Active Booking: {activeBooking.name}</h3>
+                        <div className="flex items-center gap-2 mt-2 text-primary-600 dark:text-primary-400">
+                            <Clock className="w-4 h-4" />
+                            <span>{activeBooking.nextBooking}</span>
+                        </div>
+                    </div>
+                    <button
+                        onClick={cancelBooking}
+                        className="w-full sm:w-auto px-5 py-2.5 bg-white dark:bg-gray-800 border border-red-200 dark:border-red-800/50 text-red-600 dark:text-red-400 font-medium rounded-lg shadow-sm hover:bg-red-50 dark:hover:bg-red-900/30 hover:border-red-300 dark:hover:border-red-700 transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
+                    >
+                        Cancel Booking
+                    </button>
+                </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {rooms.map((room) => (

@@ -1,24 +1,28 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import axios from 'axios';
 import StatusBadge from '../components/StatusBadge';
 import BookingModal from '../components/BookingModal';
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://common-pants-tie.loca.lt/api/seats';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/seats';
 const CURRENT_USER_ID = 'user-1'; // Mock user
 
 const SeatBooking = () => {
+    const navigate = useNavigate();
     const [seats, setSeats] = useState([]);
     const [selectedSeat, setSelectedSeat] = useState(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isConfirming, setIsConfirming] = useState(false);
+    const [selectedDuration, setSelectedDuration] = useState('Full Day');
+    const [timeLeft, setTimeLeft] = useState(null);
 
     const myBooking = seats.find(s => s.bookedBy === CURRENT_USER_ID);
 
     // Fetch seats from backend
     const fetchSeats = async () => {
         try {
-            const { data } = await axios.get(API_URL, { headers: { 'Bypass-Tunnel-Reminder': 'true' } });
+            const { data } = await axios.get(API_URL);
             setSeats(data);
         } catch (error) {
             console.error('Error fetching seats:', error);
@@ -34,6 +38,33 @@ const SeatBooking = () => {
 
         return () => clearInterval(interval);
     }, []);
+
+    // Timer countdown effect
+    useEffect(() => {
+        if (!myBooking || myBooking.status !== 'Booked' || !myBooking.updatedAt) {
+            setTimeLeft(null);
+            return;
+        }
+
+        const calculateTimeLeft = () => {
+            const bookedTime = new Date(myBooking.updatedAt).getTime();
+            const expiryTime = bookedTime + 5 * 60 * 1000; // 5 minutes
+            const now = new Date().getTime();
+            const difference = expiryTime - now;
+
+            if (difference > 0) {
+                setTimeLeft(Math.floor(difference / 1000));
+            } else {
+                setTimeLeft(0);
+                fetchSeats(); // Refresh when timer expires
+            }
+        };
+
+        calculateTimeLeft();
+        const timer = setInterval(calculateTimeLeft, 1000);
+
+        return () => clearInterval(timer);
+    }, [myBooking]);
 
     const handleSeatClick = (seat) => {
         if (myBooking) {
@@ -53,8 +84,9 @@ const SeatBooking = () => {
         try {
             await axios.post(`${API_URL}/book`, {
                 seatId: selectedSeat.id,
-                userId: CURRENT_USER_ID
-            }, { headers: { 'Bypass-Tunnel-Reminder': 'true' } });
+                userId: CURRENT_USER_ID,
+                duration: selectedDuration
+            });
 
             toast.success(`Successfully booked seat ${selectedSeat.id}!`);
 
@@ -79,7 +111,7 @@ const SeatBooking = () => {
 
     const releaseBooking = async () => {
         try {
-            await axios.post(`${API_URL}/release`, { userId: CURRENT_USER_ID }, { headers: { 'Bypass-Tunnel-Reminder': 'true' } });
+            await axios.post(`${API_URL}/release`, { userId: CURRENT_USER_ID });
             toast.success('Successfully released your seat!');
             await fetchSeats();
         } catch (error) {
@@ -87,6 +119,13 @@ const SeatBooking = () => {
             const msg = error.response?.data?.error || 'Failed to release seat';
             toast.error(msg);
         }
+    };
+
+    const formatTime = (seconds) => {
+        if (seconds === null) return '';
+        const m = Math.floor(seconds / 60);
+        const s = seconds % 60;
+        return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
     };
 
     const getSeatColor = (seat) => {
@@ -157,21 +196,51 @@ const SeatBooking = () => {
 
             {/* Action Bar for Active Booking */}
             {myBooking && (
-                <div className="fixed bottom-8 left-1/2 transform -translate-x-1/2 bg-white dark:bg-gray-800 px-6 py-4 rounded-full shadow-2xl border border-gray-200 dark:border-gray-700 flex items-center gap-6 animate-in slide-in-from-bottom flex-wrap justify-center w-[90%] sm:w-auto z-40 transition-colors">
-                    <div className="flex items-center gap-3">
-                        <span className="bg-primary-100 dark:bg-primary-900/30 text-primary-800 dark:text-primary-400 text-sm font-bold px-3 py-1 rounded-full">
-                            Active Slot
-                        </span>
-                        <span className="text-gray-600 dark:text-gray-300 text-sm font-medium">
-                            Seat {myBooking.id}
-                        </span>
+                <div className="fixed bottom-8 left-1/2 transform -translate-x-1/2 bg-white dark:bg-gray-800 px-6 py-4 rounded-full shadow-xl border border-gray-200 dark:border-gray-700 flex items-center gap-4 sm:gap-6 animate-in slide-in-from-bottom flex-wrap justify-center w-[95%] sm:w-auto z-40 transition-colors">
+                    <div className="flex flex-col sm:flex-row items-center gap-3">
+                        <div className="flex items-center gap-3">
+                            <span className={`text-sm font-bold px-3 py-1 rounded-full ${myBooking.status === 'Booked' ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400' : 'bg-primary-100 text-primary-800 dark:bg-primary-900/30 dark:text-primary-400'}`}>
+                                {myBooking.status === 'Booked' ? 'Awaiting Confirmation' : 'Active Slot'}
+                            </span>
+                            <span className="text-gray-600 dark:text-gray-300 text-sm font-medium">
+                                Seat {myBooking.id}
+                            </span>
+                        </div>
+                        {myBooking.status === 'Booked' && timeLeft !== null && timeLeft > 0 && (
+                            <div className="flex items-center gap-2 text-red-600 dark:text-red-400 font-medium text-sm">
+                                <svg className="w-4 h-4 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <span>{formatTime(timeLeft)}</span>
+                            </div>
+                        )}
                     </div>
-                    <button
-                        onClick={releaseBooking}
-                        className="bg-red-500 hover:bg-red-600 text-white px-6 py-2 rounded-full font-medium transition-colors shadow-lg shadow-red-500/30"
-                    >
-                        End Slot / Release Space
-                    </button>
+                    
+                    <div className="flex items-center gap-2">
+                        {myBooking.status === 'Booked' ? (
+                            <button
+                                onClick={() => navigate('/scan')}
+                                className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-full font-medium text-sm transition-colors shadow-md"
+                            >
+                                Scan QR to Confirm
+                            </button>
+                        ) : (
+                            <button
+                                onClick={releaseBooking}
+                                className="bg-red-500 hover:bg-red-600 text-white px-5 py-2 rounded-full font-medium text-sm transition-colors shadow-md shadow-red-500/20"
+                            >
+                                End Slot / Release Space
+                            </button>
+                        )}
+                        {myBooking.status === 'Booked' && (
+                            <button
+                                onClick={releaseBooking}
+                                className="border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 px-4 py-2 rounded-full font-medium text-sm transition-colors"
+                            >
+                                Cancel
+                            </button>
+                        )}
+                    </div>
                 </div>
             )}
 
@@ -213,6 +282,21 @@ const SeatBooking = () => {
                         <p className="text-sm text-blue-800">
                             You can only make one booking per slot. Please remember to release your space when your slot is over to let others book it.
                         </p>
+                    </div>
+
+                    <div className="mt-4">
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            Select Duration
+                        </label>
+                        <select 
+                            value={selectedDuration}
+                            onChange={(e) => setSelectedDuration(e.target.value)}
+                            className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-gray-100 rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5"
+                        >
+                            <option value="Full Day">Full Day (9:00 AM - 5:00 PM)</option>
+                            <option value="Morning (Half Day)">Morning Half Day (9:00 AM - 1:00 PM)</option>
+                            <option value="Afternoon (Half Day)">Afternoon Half Day (1:00 PM - 5:00 PM)</option>
+                        </select>
                     </div>
                 </div>
             </BookingModal>

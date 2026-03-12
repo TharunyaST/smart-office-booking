@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const Seat = require('../models/Seat');
+const BookingHistory = require('../models/BookingHistory');
 
 // Seed dummy seats (run once)
 router.post('/seed', async (req, res) => {
@@ -38,7 +39,7 @@ router.get('/', async (req, res) => {
 
 // Book a single seat
 router.post('/book', async (req, res) => {
-    const { seatId, userId } = req.body;
+    const { seatId, userId, duration } = req.body;
 
     if (!seatId || !userId) {
         return res.status(400).json({ error: 'Seat ID and User ID are required' });
@@ -61,6 +62,47 @@ router.post('/book', async (req, res) => {
         seat.status = 'Booked';
         seat.bookedBy = userId;
         await seat.save();
+
+        // Optional logic: we can extract real hours based on duration selection
+        let displayTime = duration || 'Full Day';
+        if (duration === 'Morning (Half Day)') displayTime = 'Morning (9:00 AM - 1:00 PM)';
+        if (duration === 'Afternoon (Half Day)') displayTime = 'Afternoon (1:00 PM - 5:00 PM)';
+
+        // Log to BookingHistory
+        await BookingHistory.create({
+            userId,
+            resourceId: seat.id,
+            resourceName: `Seat ${seat.id}`,
+            type: 'Seat',
+            date: new Date().toLocaleDateString(), // Or appropriate 'Today' logic
+            time: displayTime,
+            status: 'Confirmed'
+        });
+
+        // Auto-Cancel after 5 minutes if not scanned
+        setTimeout(async () => {
+            try {
+                // Fetch the latest state of the seat
+                const currentSeat = await Seat.findOne({ id: seatId });
+                
+                // If it's still just 'Booked' by the same user after 5 minutes, cancel it
+                if (currentSeat && currentSeat.status === 'Booked' && currentSeat.bookedBy === userId) {
+                    currentSeat.status = 'Available';
+                    currentSeat.bookedBy = null;
+                    await currentSeat.save();
+
+                    // Update BookingHistory to Cancelled (Auto)
+                    await BookingHistory.findOneAndUpdate(
+                        { userId, resourceId: seatId, type: 'Seat', status: 'Confirmed' },
+                        { $set: { status: 'Cancelled' } },
+                        { sort: { createdAt: -1 } }
+                    );
+                    console.log(`Auto-cancelled seat ${seatId} for user ${userId} due to timeout.`);
+                }
+            } catch (err) {
+                console.error('Error in auto-cancel timeout:', err);
+            }
+        }, 5 * 60 * 1000); // 5 minutes in milliseconds
 
         res.json({ message: 'Seat booked successfully', bookedSeat: seatId });
     } catch (error) {
@@ -85,6 +127,13 @@ router.post('/release', async (req, res) => {
         seat.status = 'Available';
         seat.bookedBy = null;
         await seat.save();
+
+        // Update BookingHistory to Cancelled
+        await BookingHistory.findOneAndUpdate(
+            { userId, resourceId: seat.id, type: 'Seat', status: 'Confirmed' },
+            { $set: { status: 'Cancelled' } },
+            { sort: { createdAt: -1 } } // Get latest
+        );
 
         res.json({ message: 'Seat released successfully', releasedSeat: seat.id });
     } catch (error) {
