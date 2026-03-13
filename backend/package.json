@@ -5,6 +5,8 @@
   "main": "index.js",
   "scripts": {
     "start": "node server.js",
+    "seed": "node seeder.js",
+    "reset": "node reset.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
