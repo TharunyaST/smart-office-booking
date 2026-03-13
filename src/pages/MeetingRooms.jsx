@@ -4,6 +4,7 @@ import { Users, Clock } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
 import BookingModal from '../components/BookingModal';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 const CURRENT_USER_ID = 'user-1';
 
 const MeetingRooms = () => {
@@ -15,7 +16,7 @@ const MeetingRooms = () => {
 
     const fetchRooms = async () => {
         try {
-            const res = await fetch('http://localhost:5000/api/rooms');
+            const res = await fetch(`${API_URL}/api/rooms`);
             if (res.ok) {
                 const data = await res.json();
                 setRooms(data);
@@ -52,7 +53,7 @@ const MeetingRooms = () => {
 
         setIsConfirming(true);
         try {
-            const response = await fetch('http://localhost:5000/api/rooms/book', {
+            const response = await fetch(`${API_URL}/api/rooms/book`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -90,7 +91,7 @@ const MeetingRooms = () => {
 
     const cancelBooking = async () => {
         try {
-            const response = await fetch('http://localhost:5000/api/rooms/release', {
+            const response = await fetch(`${API_URL}/api/rooms/release`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ userId: CURRENT_USER_ID })

@@ -5,7 +5,7 @@ import { Scanner } from '@yudiel/react-qr-scanner';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/seats';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 const CURRENT_USER_ID = 'user-1';
 
 const QRCodeScanner = () => {
@@ -25,7 +25,7 @@ const QRCodeScanner = () => {
     const confirmSeat = async (seatId) => {
         setIsConfirming(true);
         try {
-            await axios.post(`${API_URL}/confirm`, {
+            await axios.post(`${API_URL}/api/seats/confirm`, {
                 seatId,
                 userId: CURRENT_USER_ID
             });

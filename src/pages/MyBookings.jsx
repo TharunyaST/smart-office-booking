@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import StatusBadge from '../components/StatusBadge';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 const CURRENT_USER_ID = 'user-1';
 
 const MyBookings = () => {
@@ -15,7 +16,7 @@ const MyBookings = () => {
     const fetchBookings = async () => {
         try {
             setLoading(true);
-            const res = await fetch(`http://localhost:5000/api/history/${CURRENT_USER_ID}`);
+            const res = await fetch(`${API_URL}/api/history/${CURRENT_USER_ID}`);
             
             if (res.ok) {
                 const history = await res.json();
@@ -68,8 +69,8 @@ const MyBookings = () => {
     const handleCancel = async (cancelType) => {
         try {
             const endpoint = cancelType === 'seat' 
-                ? 'http://localhost:5000/api/seats/release' 
-                : 'http://localhost:5000/api/rooms/release';
+                ? `${API_URL}/api/seats/release` 
+                : `${API_URL}/api/rooms/release`;
 
             const response = await fetch(endpoint, {
                 method: 'POST',

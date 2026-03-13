@@ -5,7 +5,7 @@ import axios from 'axios';
 import StatusBadge from '../components/StatusBadge';
 import BookingModal from '../components/BookingModal';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/seats';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 const CURRENT_USER_ID = 'user-1'; // Mock user
 
 const SeatBooking = () => {
@@ -22,7 +22,7 @@ const SeatBooking = () => {
     // Fetch seats from backend
     const fetchSeats = async () => {
         try {
-            const { data } = await axios.get(API_URL);
+            const { data } = await axios.get(`${API_URL}/api/seats`);
             setSeats(data);
         } catch (error) {
             console.error('Error fetching seats:', error);
@@ -82,7 +82,7 @@ const SeatBooking = () => {
     const confirmBooking = async () => {
         setIsConfirming(true);
         try {
-            await axios.post(`${API_URL}/book`, {
+            await axios.post(`${API_URL}/api/seats/book`, {
                 seatId: selectedSeat.id,
                 userId: CURRENT_USER_ID,
                 duration: selectedDuration
@@ -111,7 +111,7 @@ const SeatBooking = () => {
 
     const releaseBooking = async () => {
         try {
-            await axios.post(`${API_URL}/release`, { userId: CURRENT_USER_ID });
+            await axios.post(`${API_URL}/api/seats/release`, { userId: CURRENT_USER_ID });
             toast.success('Successfully released your seat!');
             await fetchSeats();
         } catch (error) {
